@@ -1,13 +1,41 @@
-# Patching: Go, Caddy, Tor and the StageX images
+# Patching: Go, Caddy, Tor, Monero and the StageX images
 
-**When:** GitHub emails that a weekly workflow of ccs-bash failed (Mondays):
-- **`upstream`:** StageX has a newer release of an image pinned in `container/images`, or Tor has
-  a newer release than `container/sources.lock` pins.
-- **`vulncheck`:** a known Go vulnerability in code `ccs-check` calls (Go's standard library, as
-  StageX's pinned Go has it), or one in the pinned Caddy that isn't in
+**When:** every Monday two workflows of ccs-bash run:
+- **`upstream`** moves the pins itself and opens a pull request, **"update pins"** (below).
+- **`vulncheck`** fails, and GitHub emails, on a known Go vulnerability in code `ccs-check` calls
+  (Go's standard library, as StageX's pinned Go has it), or one in the pinned Caddy that isn't in
   `container/caddy-vulns-accepted`.
 
 Nothing changes by itself: a pin moves only by a reviewed pull request, then a release.
+
+## The "update pins" pull request
+
+`upstream` runs [`container/update-pins.sh`](../container/update-pins.sh): StageX's latest of each
+image in `container/images`, Tor's newest release, getmonero.org's newest Monero. Each is checked
+as by hand: the images signed by two or more StageX maintainers, Tor's `.sha256sum` by two of the
+signers in `container/tor-keys.asc`, Monero's `hashes.txt` by binaryFate's key alone (the
+fingerprint and key file the wallet's Dockerfile pins). It updates the versions in
+[web-server.md](web-server.md) too, and opens one PR (branch `update-pins`, updated while it is
+open). Its description says what moved, from which version to which.
+
+1. **Read the PR's description.** Under "Needs a person": a check that failed, so nothing of that
+   step is in the PR, and the run is red. Under "For a person to look at": what it leaves to you.
+2. **Wait for CI**: both images rebuilt, every test, the regtest on the new Monero, `vulncheck`
+   (if it fails on Caddy: [below](#a-vulnerability-in-caddy), a commit of your own on the PR's
+   branch; the workflow then leaves the branch alone).
+3. **Merge**, then [release](releasing.md) and [deploy](deploying.md). A new Monero: on the
+   backend, rebuild the wallet's image and put its ID in `.env` ([docker](docker.md), Upgrading).
+
+Run it by hand: `container/update-pins.sh` (all steps), or one: `images`, `tor`, `monero`,
+`releases`. Without a pull request: Actions, `upstream`, Run workflow. A new Tor signer (its
+fingerprint in `sources.lock`'s comment): `container/update-pins.sh tor-keys`, and check the
+new fingerprint with Tor before merging.
+
+**Its CI:** GitHub starts no workflow for the bot's own push, so `upstream` starts `check` and
+`vulncheck` on the branch itself (Actions, their runs on `update-pins`). A push of yours to the
+branch runs CI as on any PR. No token or secret is needed.
+
+The sections below are what the script does, step by step, for when it can't.
 
 ## Read the failure first
 
@@ -76,10 +104,25 @@ For a new version `0.4.X.Y`:
    `sources.lock`'s comment (`gpg --verify tor-0.4.X.Y.tar.gz.sha256sum.asc`, after importing
    their keys). Then `sha256sum -c tor-0.4.X.Y.tar.gz.sha256sum`.
 3. In `container/sources.lock`, the Tor line's sha256, size and both URLs. In
-   `container/gate.Dockerfile`, the two `tor-0.4.9.15` paths. In `docs/web-server.md`, the
+   `container/gate.Dockerfile`, the two `tor-<version>` paths. In `docs/web-server.md`, the
    version in the table.
 4. A PR (CI builds Tor and runs `www.sh`, which serves the onion), then a release and a deploy,
    as above.
+
+## A new Monero
+
+The wallet's image ([`wallet-rpc/Dockerfile`](../contrib/docker/backend/wallet-rpc/Dockerfile))
+and the regtest pin a Monero release. For a new one:
+
+1. Download `https://www.getmonero.org/downloads/hashes.txt`, and check it is signed by binaryFate's
+   key alone (`81AC591FE9C4B65C5806AFC3F0AF4D462A0BDF92`, the key from the monero repository's
+   `utils/gpg_keys/binaryfate.asc`, the file the Dockerfile pins by sha256).
+2. Put it in `contrib/docker/backend/wallet-rpc/hashes.txt` as it is. In the Dockerfile,
+   `MONERO_VERSION` and `MONERO_SHA256` (the signed `monero-linux-x64-<version>.tar.bz2` line); in
+   `tests/regtest.sh`, `MONERO_V` and `MONERO_SHA`, the same.
+3. A PR (CI runs the regtest on that release; it doesn't build the wallet's image), then on the
+   backend: build the wallet's image, which checks `hashes.txt`'s signature and the sum again, its
+   ID in `.env`, `docker compose up -d` ([docker](docker.md), Upgrading).
 
 ## After deploying
 

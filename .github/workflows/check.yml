@@ -1,9 +1,12 @@
 name: check
 # Runs once per change: on pull requests, and pushes to master (a PR branch's push would run it twice).
+# And when started by hand or by the upstream workflow, on its "update pins" branch: GitHub starts
+# no workflow for a push made with a workflow's own token, but does for workflow_dispatch.
 on:
   push:
     branches: [master]
   pull_request:
+  workflow_dispatch:
 # A newer commit on the same branch or PR cancels the run it replaces.
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
