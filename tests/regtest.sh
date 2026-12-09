@@ -28,8 +28,8 @@ FRONT=${FRONT_BASH:-$repo/../ccs-front-bash}
 # Below 32768: a port in the kernel's range for outgoing connections (32768-60999) may already be
 # used by one of the test's own connections when a daemon starts, which then fails to bind it.
 PORT=${REGTEST_PORT:-28180}
-MONERO_V=v0.18.5.4
-MONERO_SHA=ba2928962c101b609434bf8c1b43ad59ebe96c5525977284ca599d8bf0f02d10
+MONERO_V=v0.18.5.5
+MONERO_SHA=143522112e46ff2a878e96986302da732fa51a34411e4a3a75e75c3775f82978
 # From binaryFate's signed hashes.txt for v0.18.3.3, monero-site commit d00169a6d
 OLD_V=v0.18.3.3
 OLD_SHA=47c7e6b4b88a57205800a2538065a7874174cd087eedc2526bee1ebcce0cc5e3
