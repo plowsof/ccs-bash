@@ -80,6 +80,11 @@ jobs:
           for w in check.yml vulncheck.yml; do
             if [[ -f .github/workflows/$w ]]; then gh workflow run "$w" --ref "$BRANCH"; fi
           done
+          # The preview's comment (ccs-front-hugo): preview.yml runs on pull_request_target, which
+          # GitHub doesn't start for this workflow's own PR. Run from master: it takes the PR number.
+          if [[ -f .github/workflows/preview.yml ]]; then
+            gh workflow run preview.yml --ref master -f pr="$(gh pr view "$BRANCH" --json number -q .number)"
+          fi
       - name: fail if a check failed (the report's "Needs a person")
         if: steps.pins.outputs.rc != '0'
         run: exit 1
