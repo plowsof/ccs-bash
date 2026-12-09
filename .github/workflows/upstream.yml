@@ -58,16 +58,18 @@ jobs:
           fi
           { printf 'update pins (%s)\n\n' "$(date -u +%F)"; cat "$RUNNER_TEMP/report.md"; } > "$RUNNER_TEMP/message"
           git -c user.name='github-actions[bot]' -c user.email="$BOT" commit -q -F "$RUNNER_TEMP/message"
-          # The same change as the open PR's: leave it (and its review) alone
+          open=$(gh pr view "$BRANCH" --json state -q .state 2> /dev/null || true)
           if git rev-parse -q --verify "origin/$BRANCH" > /dev/null && git diff --quiet "origin/$BRANCH" HEAD; then
-            echo "the open pull request already has this change"; exit 0
+            # The same change as the branch has: leave an open PR (and its review) alone
+            if [[ $open == OPEN ]]; then echo "the open pull request already has this change"; exit 0; fi
+          else
+            git push -q -f origin "HEAD:refs/heads/$BRANCH"
           fi
-          git push -q -f origin "HEAD:refs/heads/$BRANCH"
           {
             cat "$RUNNER_TEMP/report.md"
             printf '\n---\n%s\n' "Opened by the \`upstream\` workflow (\`container/update-pins.sh\`). Review it as any pin change: docs/patching.md. A new Monero also needs the wallet image rebuilt on the backend after the release (docs/docker.md, Upgrading)."
           } > "$RUNNER_TEMP/body.md"
-          if [[ $(gh pr view "$BRANCH" --json state -q .state 2> /dev/null) == OPEN ]]; then
+          if [[ $open == OPEN ]]; then
             gh pr edit "$BRANCH" --body-file "$RUNNER_TEMP/body.md"
           else
             gh pr create --base master --head "$BRANCH" --title "update pins" --body-file "$RUNNER_TEMP/body.md"
