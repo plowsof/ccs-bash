@@ -1,36 +1,80 @@
 name: upstream
-# Weekly: compare what the web server and the images run with the newest upstream releases.
-# Fails, so GitHub tells the repository's owner, when:
-#   - StageX has a newer release of a pinned image (container/images). Then run
-#     container/update-images.sh, review, and release.
-#   - Tor has a newer release than sources.lock's. Then take its tarball's sum from its signed
-#     .sha256sum, and release.
-# Nothing is changed here: a pin moves only through a reviewed pull request.
+# Weekly, our own Dependabot: container/update-pins.sh moves the pins to upstream's newest, each
+# checked as when pinned by hand (StageX images: two maintainers' signatures; Tor: two of its
+# release signers; Monero: binaryFate's key), and this opens one pull request with the change
+# (branch update-pins, updated in place each week while it is open). Nothing merges without review:
+# the PR runs CI like any other (images rebuilt, every test, vulncheck).
+#
+# A person sees what needs doing:
+#   - the PR, its description saying what moved, from which version to which;
+#   - each run's report on its page (the Summary), "Every pin is upstream's newest." when so;
+#   - the run goes red, and GitHub emails, when a check failed: that step changed nothing, and the
+#     report says which under "Needs a person" (docs/patching.md says what to do);
+#   - warnings on the run for what it leaves to a person (newer releases of ccs-front-*).
+#
+# CI on the PR: GitHub starts no workflow for a push made with this workflow's own token, so it
+# starts check and vulncheck itself on the branch (workflow_dispatch, the exception). No other
+# token or secret is needed.
 on:
   schedule:
     - cron: '41 6 * * 1'
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
+  actions: write   # to start check and vulncheck on the branch
+concurrency:
+  group: update-pins
 jobs:
-  newer:
+  update-pins:
     runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      BRANCH: update-pins
+      BOT: 41898282+github-actions[bot]@users.noreply.github.com
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4, pinned by commit
-      - name: StageX's latest of each pinned image
-        if: always()
+        with:
+          ref: master
+          fetch-depth: 0   # to compare with the update-pins branch
+      - name: move the pins (a step whose check fails changes nothing; the run then fails at the end)
+        id: pins
         run: |
-          old=0
-          while read -r name ref; do
-            now=$(docker buildx imagetools inspect "${ref%@*}:latest" | awk '/^Digest:/ { print $2 }')
-            [[ $now == "${ref#*@}" ]] || { echo "newer: $name (${ref%@*}: $now, pinned ${ref#*@})"; old=1; }
-          done < <(grep -v '^#' container/images)
-          ((old == 0)) && echo "every pin is StageX's latest"
-          exit "$old"
-      - name: Tor's newest release
-        if: always()
+          rc=0
+          PINS_SUMMARY="$RUNNER_TEMP/report.md" container/update-pins.sh || rc=$?
+          cat "$RUNNER_TEMP/report.md" >> "$GITHUB_STEP_SUMMARY"
+          echo "rc=$rc" >> "$GITHUB_OUTPUT"
+      - name: open or update the pull request
         run: |
-          pinned=$(grep -o 'tor-[0-9.]*[0-9]\.tar\.gz' container/sources.lock | head -n 1)
-          newest=$(curl -fsS --max-time 60 https://dist.torproject.org/ | grep -o 'tor-0\.[0-9.]*[0-9]\.tar\.gz' | sort -uV | tail -n 1)
-          echo "pinned $pinned, newest $newest"
-          [[ $pinned == "$newest" ]]
+          git add -A
+          if git diff --cached --quiet; then echo "nothing moved: no pull request"; exit 0; fi
+          # Someone's own commits on the branch (a fix for the PR's CI, say) are never overwritten
+          if git fetch -q origin "+refs/heads/$BRANCH:refs/remotes/origin/$BRANCH" 2> /dev/null \
+              && git log --format=%ae "origin/master..origin/$BRANCH" | grep -qvxF "$BOT"; then
+            msg="$BRANCH has commits of a person's: not updated. Merge or close its PR; the next run starts afresh."
+            echo "::warning title=update-pins::$msg"
+            printf '\n### Not pushed\n\n%s\n' "$msg" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          { printf 'update pins (%s)\n\n' "$(date -u +%F)"; cat "$RUNNER_TEMP/report.md"; } > "$RUNNER_TEMP/message"
+          git -c user.name='github-actions[bot]' -c user.email="$BOT" commit -q -F "$RUNNER_TEMP/message"
+          # The same change as the open PR's: leave it (and its review) alone
+          if git rev-parse -q --verify "origin/$BRANCH" > /dev/null && git diff --quiet "origin/$BRANCH" HEAD; then
+            echo "the open pull request already has this change"; exit 0
+          fi
+          git push -q -f origin "HEAD:refs/heads/$BRANCH"
+          {
+            cat "$RUNNER_TEMP/report.md"
+            printf '\n---\n%s\n' "Opened by the \`upstream\` workflow (\`container/update-pins.sh\`). Review it as any pin change: docs/patching.md. A new Monero also needs the wallet image rebuilt on the backend after the release (docs/docker.md, Upgrading)."
+          } > "$RUNNER_TEMP/body.md"
+          if [[ $(gh pr view "$BRANCH" --json state -q .state 2> /dev/null) == OPEN ]]; then
+            gh pr edit "$BRANCH" --body-file "$RUNNER_TEMP/body.md"
+          else
+            gh pr create --base master --head "$BRANCH" --title "update pins" --body-file "$RUNNER_TEMP/body.md"
+          fi
+          # CI on the new commit (its results show on the PR)
+          gh workflow run check.yml --ref "$BRANCH"
+          gh workflow run vulncheck.yml --ref "$BRANCH"
+      - name: fail if a check failed (the report's "Needs a person")
+        if: steps.pins.outputs.rc != '0'
+        run: exit 1
