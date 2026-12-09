@@ -18,6 +18,7 @@ set -euo pipefail
 here=$(dirname "$(readlink -f "$0")")
 repo=$(git -C "$here" rev-parse --show-toplevel)
 summary=${PINS_SUMMARY:-/dev/stdout}
+exec 3>&1
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
@@ -28,7 +29,8 @@ die() { echo "error: $*" >&2; printf -- '- %s\n' "$*" >> "$tmp/problems"; exit 1
 # heads_up MESSAGE: not a failure, but for a person to see (the report, and a warning on the run)
 heads_up() {
     say "note: $*"; printf -- '- %s\n' "$*" >> "$tmp/heads-up"
-    if [[ ${GITHUB_ACTIONS:-} == true ]]; then echo "::warning title=update-pins::$*"; fi
+    # to fd 3, the script's own stdout: GitHub reads it there even from inside a $(...)
+    if [[ ${GITHUB_ACTIONS:-} == true ]]; then echo "::warning title=update-pins::$*" >&3; fi
 }
 # newer A B: true if version B sorts after A
 newer() { [[ $1 != "$2" && $(printf '%s\n' "$1" "$2" | sort -V | tail -n 1) == "$2" ]]; }
@@ -193,7 +195,13 @@ monero() {
 # ---- the other two repositories' releases: reported, not moved ----
 releases() {
     local latest pinned
-    gh_latest() { curl -fsS --max-time 60 "https://api.github.com/repos/plowsof/$1/releases/latest" | jq -r .tag_name; }
+    # GitHub refuses most anonymous API calls from Actions' runners: the run's token, when there is one
+    gh_latest() {
+        local auth=()
+        if [[ -n ${GH_TOKEN:-} ]]; then auth=(-H "Authorization: Bearer $GH_TOKEN"); fi
+        curl -fsS --max-time 60 "${auth[@]}" "https://api.github.com/repos/plowsof/$1/releases/latest" | jq -re .tag_name \
+            || { heads_up "couldn't look up $1's newest release (GitHub's API): check it by hand"; return 1; }
+    }
     pinned=$(sed -n 's/^HUGO_V=//p' "$repo/tests/regtest.sh")
     latest=$(gh_latest ccs-front-hugo) || latest=''
     [[ -n $latest ]] && newer "${pinned#v}" "${latest#v}" && heads_up "ccs-front-hugo $latest is out; tests/regtest.sh tests with $pinned"
