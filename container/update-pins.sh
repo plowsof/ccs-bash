@@ -91,7 +91,10 @@ doc_version() {
     done < <(doc_rows "$1")
 }
 # the files pin-docs names (a step that updates versions in them may change them)
-doc_files() { [[ -f $here/pin-docs ]] && awk '!/^#/ && NF >= 3 { print $2 }' "$here/pin-docs" | sort -u || true; }
+doc_files() {
+    [[ -f $here/pin-docs ]] || return 0
+    awk '!/^#/ && NF >= 3 { print $2 }' "$here/pin-docs" | sort -u
+}
 
 # ---- StageX images ----
 # hub_tags IMAGE: Docker Hub's newest tags of IMAGE (stagex/...), "<tag> <digest>" lines; empty if
