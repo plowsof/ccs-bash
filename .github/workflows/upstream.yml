@@ -1,20 +1,22 @@
 name: upstream
 # Weekly, our own Dependabot: container/update-pins.sh moves the pins to upstream's newest, each
-# checked as when pinned by hand (StageX images: two maintainers' signatures; Tor: two of its
-# release signers; Monero: binaryFate's key), and this opens one pull request with the change
-# (branch update-pins, updated in place each week while it is open). Nothing merges without review:
-# the PR runs CI like any other (images rebuilt, every test, vulncheck).
+# checked as when pinned by hand (StageX images: two maintainers' signatures; where pinned, Tor:
+# two of its release signers, Monero: binaryFate's key), and this opens one pull request with the
+# change (branch update-pins, updated in place each week while it is open). Nothing merges without
+# review: the PR runs CI like any other.
+# The same file, and the same update-pins.sh, in ccs-bash, ccs-front-bash and ccs-front-hugo.
 #
 # A person sees what needs doing:
 #   - the PR, its description saying what moved, from which version to which;
 #   - each run's report on its page (the Summary), "Every pin is upstream's newest." when so;
 #   - the run goes red, and GitHub emails, when a check failed: that step changed nothing, and the
-#     report says which under "Needs a person" (docs/patching.md says what to do);
+#     report says which under "Needs a person" (in ccs-bash, docs/patching.md says what to do);
 #   - warnings on the run for what it leaves to a person (newer releases of ccs-front-*).
 #
 # CI on the PR: GitHub starts no workflow for a push made with this workflow's own token, so it
-# starts check and vulncheck itself on the branch (workflow_dispatch, the exception). No other
-# token or secret is needed.
+# starts check (and vulncheck, where there is one) itself on the branch (workflow_dispatch, the
+# exception). No other token or secret is needed. Settings, Actions, General: "Allow GitHub
+# Actions to create and approve pull requests" must be on.
 on:
   schedule:
     - cron: '41 6 * * 1'
@@ -22,7 +24,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
-  actions: write   # to start check and vulncheck on the branch
+  actions: write   # to start CI on the branch
 concurrency:
   group: update-pins
 jobs:
@@ -67,7 +69,7 @@ jobs:
           fi
           {
             cat "$RUNNER_TEMP/report.md"
-            printf '\n---\n%s\n' "Opened by the \`upstream\` workflow (\`container/update-pins.sh\`). Review it as any pin change: docs/patching.md. A new Monero also needs the wallet image rebuilt on the backend after the release (docs/docker.md, Upgrading)."
+            printf '\n---\n%s\n' "Opened by the \`upstream\` workflow (\`container/update-pins.sh\`). Review it as any pin change."
           } > "$RUNNER_TEMP/body.md"
           if [[ $open == OPEN ]]; then
             gh pr edit "$BRANCH" --body-file "$RUNNER_TEMP/body.md"
@@ -75,8 +77,14 @@ jobs:
             gh pr create --base master --head "$BRANCH" --title "update pins" --body-file "$RUNNER_TEMP/body.md"
           fi
           # CI on the new commit (its results show on the PR)
-          gh workflow run check.yml --ref "$BRANCH"
-          gh workflow run vulncheck.yml --ref "$BRANCH"
+          for w in check.yml vulncheck.yml; do
+            if [[ -f .github/workflows/$w ]]; then gh workflow run "$w" --ref "$BRANCH"; fi
+          done
+          # The preview's comment (ccs-front-hugo): preview.yml runs on pull_request_target, which
+          # GitHub doesn't start for this workflow's own PR. Run from master: it takes the PR number.
+          if [[ -f .github/workflows/preview.yml ]]; then
+            gh workflow run preview.yml --ref master -f pr="$(gh pr view "$BRANCH" --json number -q .number)"
+          fi
       - name: fail if a check failed (the report's "Needs a person")
         if: steps.pins.outputs.rc != '0'
         run: exit 1

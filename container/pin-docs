@@ -1,0 +1,19 @@
+# Where the docs give a pinned version: "<name> <file> <regex of its line>", one a line.
+# container/update-pins.sh puts the new version there when <name> moves (an image's name in
+# container/images, or tor), and a heads-up in its report when it can't find the old one.
+# stagex-release: the line naming the StageX release (sxYYYY.MM.N) the pins are from.
+openssh docs/web-server.md ^\| openssh \(
+git docs/web-server.md ^\| git \|
+curl docs/web-server.md ^\| curl, openssl
+openssl docs/web-server.md ^\| curl, openssl
+jq docs/web-server.md ^\| jq \|
+bash docs/web-server.md ^\| bash [0-9]
+musl docs/web-server.md ^\| musl [0-9]
+ncurses docs/web-server.md ^\| musl [0-9]
+zlib docs/web-server.md ^\| musl [0-9]
+libzstd docs/web-server.md ^\| musl [0-9]
+go docs/web-server.md ^\| \*\*ccs-check\*\*
+caddy docs/web-server.md ^\| caddy \|
+libevent docs/web-server.md ^\| \*\*tor\*\*
+tor docs/web-server.md ^\| \*\*tor\*\*
+stagex-release docs/web-server.md StageX release sx

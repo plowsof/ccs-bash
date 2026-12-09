@@ -1,14 +1,19 @@
 #!/usr/bin/env bash
-# update-pins.sh [images|tor|monero|releases|tor-keys]...: move the pins to upstream's newest, each
-# checked as when pinned by hand (docs/patching.md). Default: images tor monero releases.
-#   images    container/images to StageX's latest; their signatures stored and checked (two or more
-#             maintainers each: update-sigs.sh, verify-images.sh); the versions in docs/web-server.md
-#   tor       Tor's newest release: its .sha256sum signed by two of the signers in tor-keys.asc
-#   monero    the wallet-rpc image and the regtest to getmonero.org's hashes.txt, signed by
-#             binaryFate's key (the fingerprint and the key file's sum the Dockerfile pins)
-#   releases  only reports newer ccs-front-bash and ccs-front-hugo releases than the tests pin
-#   tor-keys  refresh tor-keys.asc from the fingerprints in sources.lock (keys.openpgp.org); a new
-#             fingerprint in the diff is a new signer: check it with Tor first
+# update-pins.sh [step]...: move this repository's pins to upstream's newest, each checked as when
+# pinned by hand. The same file in ccs-bash, ccs-front-bash and ccs-front-hugo: a step that has
+# nothing to pin in a repository says so and does nothing. Default: every step but tor-keys.
+#   images      container/images to StageX's latest; their signatures stored and checked (two or
+#               more maintainers each: update-sigs.sh, verify-images.sh)
+#   dockerfiles the Dockerfiles' "FROM stagex/...@sha256:" to container/images' digests; any other
+#               "FROM image:tag@sha256:" to its tag's digest, which nothing here can check (said so)
+#   tor         Tor's newest release (container/sources.lock): its .sha256sum signed by two of the
+#               signers in container/tor-keys.asc
+#   monero      the wallet-rpc image and the regtest to getmonero.org's hashes.txt, signed by
+#               binaryFate's key (the fingerprint and the key file's sum the Dockerfile pins)
+#   releases    only reports newer ccs-front-bash and ccs-front-hugo releases than the regtest uses
+#   tor-keys    refresh tor-keys.asc from the fingerprints in sources.lock (keys.openpgp.org); a new
+#               fingerprint in the diff is a new signer: check it with Tor first
+# Versions written in the docs: container/pin-docs lists where; the bot updates them there.
 # The upstream workflow runs it weekly and opens a pull request with the diff: nothing moves
 # without review. A Markdown report goes to $PINS_SUMMARY (default: stdout), progress to stderr.
 # Each step stands alone: one whose check fails is undone (its files as they were) and listed
@@ -60,9 +65,40 @@ keyring() {
     [[ -s $tmp/$1.trusted ]] || die "$2 lists no fingerprints"
 }
 
+# ---- versions in the docs: container/pin-docs, "<name> <file> <regex of the line>" ----
+# doc_rows NAME: the "<file> <regex>" of each line pin-docs gives NAME
+doc_rows() {
+    local line
+    [[ -f $here/pin-docs ]] || return 0
+    while IFS= read -r line; do
+        [[ $line == "$1 "* ]] && printf '%s\n' "${line#"$1 "}"
+    done < "$here/pin-docs"
+    return 0
+}
+# doc_version NAME OLD NEW: NEW for OLD on each line pin-docs gives NAME. A line that gives
+# another version (the docs were behind) and only that one is set to NEW too; else a heads-up.
+doc_version() {
+    local row file regex was
+    while IFS= read -r row; do
+        file=${row%% *} regex=${row#* }
+        replace "$repo/$file" "$2" "$3" "$regex" && continue
+        was=$(grep -E "$regex" "$repo/$file" | grep -oE '[0-9]+(\.[0-9]+)+(p[0-9]+)?' | sort -u) || was=''
+        if [[ -n $was && $was != *$'\n'* ]] && replace "$repo/$file" "$was" "$3" "$regex"; then
+            heads_up "$file said $1 $was, not $2 as pinned: now $3"
+        else
+            heads_up "$file: $1 $2 isn't on its line ($regex); put in $3 by hand"
+        fi
+    done < <(doc_rows "$1")
+}
+# the files pin-docs names (a step that updates versions in them may change them)
+doc_files() {
+    [[ -f $here/pin-docs ]] || return 0
+    awk '!/^#/ && NF >= 3 { print $2 }' "$here/pin-docs" | sort -u
+}
+
 # ---- StageX images ----
 # hub_tags IMAGE: Docker Hub's newest tags of IMAGE (stagex/...), "<tag> <digest>" lines; empty if
-# Hub doesn't answer (the versions are only for the summary and the docs)
+# Hub doesn't answer (the versions are only for the report and the docs)
 hub_tags() {
     local f=$tmp/tags-${1//\//_}
     [[ -f $f ]] || curl -fsS --max-time 60 "https://hub.docker.com/v2/repositories/$1/tags?page_size=100&ordering=last_updated" \
@@ -75,15 +111,8 @@ version_of() { hub_tags "$1" | awk -v d="$2" '$2 == d && $1 != "latest" && $1 !~
 # release_of IMAGE DIGEST: the newest StageX release (sxYYYY.MM.N) that has DIGEST
 release_of() { hub_tags "$1" | awk -v d="$2" '$2 == d && $1 ~ /^sx[0-9]{4}\./ { print $1 }' | sort -V | tail -n 1; }
 
-# The rows of docs/web-server.md's package table that give each image's version
-declare -A doc_row=(
-    [openssh]='^\| openssh' [git]='^\| git ' [curl]='^\| curl, openssl' [openssl]='^\| curl, openssl'
-    [jq]='^\| jq ' [bash]='^\| bash ' [musl]='^\| musl ' [ncurses]='^\| musl ' [zlib]='^\| musl '
-    [libzstd]='^\| musl ' [go]='^\| \*\*ccs-check\*\*' [caddy]='^\| caddy ' [libevent]='^\| \*\*tor\*\*'
-)
-
 images() {
-    local line name ref image old new moved=() v_old v_new release=''
+    local line name ref image old new moved=() v_old v_new release='' row file regex was
     while IFS= read -r line; do
         if [[ $line == \#* || -z $line ]]; then printf '%s\n' "$line"; continue; fi
         read -r name ref <<< "$line"
@@ -108,20 +137,53 @@ images() {
         v_old=$(version_of "$image" "$old") v_new=$(version_of "$image" "$new")
         note "| $name | ${v_old:+$v_old }($(release_of "$image" "$old")) \`${old:7:12}\` | ${v_new:+**$v_new** }($(release_of "$image" "$new")) \`${new:7:12}\` |"
         [[ $(release_of "$image" "$new") > $release ]] && release=$(release_of "$image" "$new")
-        [[ -n ${doc_row[$name]:-} && -n $v_old && -n $v_new && $v_old != "$v_new" ]] || continue
-        replace "$repo/docs/web-server.md" "$v_old" "$v_new" "${doc_row[$name]}" \
-            || heads_up "docs/web-server.md: $name $v_old isn't in its row; put in $v_new by hand"
+        if [[ -n $v_old && -n $v_new && $v_old != "$v_new" ]]; then doc_version "$name" "$v_old" "$v_new"; fi
     done
-    if [[ -n $release ]]; then
-        replace "$repo/docs/web-server.md" "$(grep -o 'StageX release sx[0-9.]*[0-9]' "$repo/docs/web-server.md")" \
-            "StageX release $release" || heads_up "docs/web-server.md: set the StageX release to $release by hand"
-    fi
     note ""
+    # "stagex-release" lines name StageX's release (sxYYYY.MM.N) the pins are from
+    [[ -n $release ]] || return 0
+    while IFS= read -r row; do
+        file=${row%% *} regex=${row#* }
+        was=$(grep -E "$regex" "$repo/$file" | grep -oE 'sx[0-9]{4}\.[0-9]+\.[0-9]+' | head -n 1) || was=''
+        [[ $was == "$release" ]] || replace "$repo/$file" "$was" "$release" "$regex" \
+            || heads_up "$file: set the StageX release to $release by hand ($regex)"
+    done < <(doc_rows stagex-release)
+}
+
+# ---- the Dockerfiles' own FROM pins ----
+dockerfiles() {
+    local f ref image old new lines=()
+    declare -A pin=()
+    while read -r _ ref; do pin[${ref%@*}]=${ref#*@}; done < <(grep -Ev '^(#|$)' "$here/images")
+    while IFS= read -r f; do
+        while IFS= read -r ref; do
+            image=${ref%@*} old=${ref#*@}
+            if [[ $image == stagex/* ]]; then
+                new=${pin[$image]:-}
+                [[ -n $new ]] || { heads_up "$f: $image isn't in container/images, so it isn't checked or moved"; continue; }
+                [[ $new != "$old" ]] || continue
+                lines+=("- \`$f\`: $image, as \`container/images\` pins it now (\`${new:7:12}\`)")
+            elif [[ $image == *:* ]]; then
+                new=$(docker buildx imagetools inspect "$image" | awk '/^Digest:/ { print $2 }')
+                [[ $new =~ ^sha256:[0-9a-f]{64}$ ]] || die "$f: no digest for $image"
+                [[ $new != "$old" ]] || continue
+                lines+=("- \`$f\`: $image \`${old:7:12}\` → \`${new:7:12}\`: **not signature-checked** (not StageX): review it")
+            else
+                continue   # pinned by digest alone: nothing to follow
+            fi
+            replace "$repo/$f" "$ref" "$image@$new"
+        done < <(grep -oE '^FROM +[^ ]+@sha256:[0-9a-f]{64}' "$repo/$f" | awk '{ print $2 }')
+    done < <(git -C "$repo" ls-files | grep -E '(^|/)([^/]*\.)?Dockerfile$')
+    if ((${#lines[@]} == 0)); then say "dockerfiles: every FROM pin is current"; return; fi
+    touch "$tmp/moved"
+    say "dockerfiles: ${#lines[@]} moved"
+    note "### Dockerfiles' FROM pins" "" "${lines[@]}" ""
 }
 
 # ---- Tor ----
 tor() {
     local sum size url1 pinned newest d=$tmp/tor signers
+    if ! grep -qE '/tor-[0-9.]+\.tar\.gz ' "$here/sources.lock" 2> /dev/null; then say "tor: not pinned here"; return; fi
     read -r sum size url1 _ < <(grep -E '/tor-[0-9.]+\.tar\.gz ' "$here/sources.lock")
     pinned=${url1##*/tor-} pinned=${pinned%.tar.gz}
     newest=$(curl -fsS --max-time 60 https://dist.torproject.org/ | grep -o 'tor-0\.[0-9.]*[0-9]\.tar\.gz' \
@@ -147,8 +209,7 @@ tor() {
     replace "$here/sources.lock" "$(grep -E '/tor-[0-9.]+\.tar\.gz ' "$here/sources.lock")" \
         "$sum $size https://dist.torproject.org/tor-$newest.tar.gz https://archive.torproject.org/tor-package-archive/tor-$newest.tar.gz"
     replace "$here/gate.Dockerfile" "tor-$pinned" "tor-$newest" || die "tor: tor-$pinned isn't in gate.Dockerfile"
-    replace "$repo/docs/web-server.md" "$pinned" "$newest" "${doc_row[libevent]}" \
-        || heads_up "docs/web-server.md: put in Tor $newest by hand"
+    doc_version tor "$pinned" "$newest"
     note "### Tor (container/sources.lock)" "" \
         "$pinned → **$newest**: its \`.sha256sum\` signed by $signers of the signers in \`tor-keys.asc\`, the tarball checked against it." ""
 }
@@ -156,6 +217,7 @@ tor() {
 # ---- Monero (the wallet-rpc image, the regtest) ----
 monero() {
     local df=$repo/contrib/docker/backend/wallet-rpc/Dockerfile d=$tmp/monero pinned keysum fpr v sha url
+    if [[ ! -f $df ]]; then say "monero: not pinned here"; return; fi
     pinned=$(sed -n 's/^ARG MONERO_VERSION=//p' "$df")
     keysum=$(grep -B1 'gpg_keys/binaryfate\.asc' "$df" | grep -o 'checksum=sha256:[0-9a-f]\{64\}' | cut -d: -f2)
     fpr=$(grep -o 'VALIDSIG [0-9A-F]\{40\}' "$df" | cut -d' ' -f2)
@@ -189,12 +251,14 @@ monero() {
     replace "$repo/tests/regtest.sh" "$(grep '^MONERO_V=' "$repo/tests/regtest.sh")" "MONERO_V=$v"
     replace "$repo/tests/regtest.sh" "$(grep '^MONERO_SHA=' "$repo/tests/regtest.sh")" "MONERO_SHA=$sha"
     note "### Monero (wallet-rpc image, regtest)" "" \
-        "$pinned → **$v**: \`hashes.txt\` signed by \`$fpr\` alone, its linux-x64 sum \`$sha\`." ""
+        "$pinned → **$v**: \`hashes.txt\` signed by \`$fpr\` alone, its linux-x64 sum \`$sha\`." "" \
+        "CI runs the regtest on it but doesn't build the wallet's image: after the release, rebuild it on the backend (docs/docker.md, Upgrading)." ""
 }
 
-# ---- the other two repositories' releases: reported, not moved ----
+# ---- the front ends' releases the regtest uses: reported, not moved ----
 releases() {
     local latest pinned
+    if ! grep -q '^HUGO_V=' "$repo/tests/regtest.sh" 2> /dev/null; then say "releases: no regtest here"; return; fi
     # GitHub refuses most anonymous API calls from Actions' runners: the run's token, when there is one
     gh_latest() {
         local auth=()
@@ -208,14 +272,15 @@ releases() {
     pinned=$(grep -o 'clone -q --depth 1 -b v[0-9.]*[0-9]' "$repo/.github/workflows/check.yml" | grep -o 'v[0-9.]*$') || pinned=''
     latest=$(gh_latest ccs-front-bash) || latest=''
     [[ -n $latest && -n $pinned ]] && newer "${pinned#v}" "${latest#v}" && heads_up "ccs-front-bash $latest is out; the regtest (check.yml) runs $pinned"
-    pinned=$(grep -v '^#' "$repo/vendor/ccs-front-bash/RELEASE" | cut -d' ' -f1)
-    [[ -n $latest ]] && newer "${pinned#v}" "${latest#v}" && heads_up "ccs-front-bash $latest is out; vendor/ccs-front-bash is $pinned (contrib/vendor-front-bash $latest)"
+    pinned=$(grep -v '^#' "$repo/vendor/ccs-front-bash/RELEASE" 2> /dev/null | cut -d' ' -f1) || pinned=''
+    [[ -n $latest && -n $pinned ]] && newer "${pinned#v}" "${latest#v}" && heads_up "ccs-front-bash $latest is out; vendor/ccs-front-bash is $pinned (contrib/vendor-front-bash $latest)"
     return 0
 }
 
 # ---- Tor's signers' keys ----
 tor_keys() {
     local fpr out=$here/tor-keys.asc
+    if ! grep -qE '/tor-[0-9.]+\.tar\.gz ' "$here/sources.lock" 2> /dev/null; then say "tor-keys: Tor isn't pinned here"; return; fi
     export GNUPGHOME=$tmp/tor-keys.gnupg
     install -d -m 700 "$GNUPGHOME"
     mapfile -t fprs < <(sed -n '/^#/p' "$here/sources.lock" | grep -oE '\b[0-9A-F]{40}\b')
@@ -236,17 +301,19 @@ tor_keys() {
 }
 
 # The files each step may change: put back as they were if it fails
+docs=$(doc_files | tr '\n' ' ')
 declare -A touches=(
-    [images]="container/images container/sigs container/sigs-verified docs/web-server.md"
-    [tor]="container/sources.lock container/gate.Dockerfile docs/web-server.md"
+    [images]="container/images container/sigs container/sigs-verified $docs"
+    [dockerfiles]="$(git -C "$repo" ls-files | grep -E '(^|/)([^/]*\.)?Dockerfile$' | tr '\n' ' ')"
+    [tor]="container/sources.lock container/gate.Dockerfile $docs"
     [monero]="contrib/docker/backend/wallet-rpc tests/regtest.sh"
     [releases]="" [tor-keys]="container/tor-keys.asc"
 )
-(($#)) || set -- images tor monero releases
+(($#)) || set -- images dockerfiles tor monero releases
 failed=0
 : > "$tmp/problems"
 for step in "$@"; do
-    [[ -v touches[$step] ]] || die "unknown step: $step (images, tor, monero, releases, tor-keys)"
+    [[ -v touches[$step] ]] || die "unknown step: $step (images, dockerfiles, tor, monero, releases, tor-keys)"
     paths=()
     for p in ${touches[$step]}; do [[ -e $repo/$p ]] && paths+=("$p"); done
     if ((${#paths[@]})); then tar -C "$repo" -cf "$tmp/before.tar" "${paths[@]}"; fi
@@ -257,6 +324,7 @@ for step in "$@"; do
     (
         case $step in
             images) images ;;
+            dockerfiles) dockerfiles ;;
             tor) tor ;;
             monero) monero ;;
             releases) releases ;;
@@ -278,5 +346,5 @@ if [[ -s $tmp/problems ]]; then
     cat "$tmp/problems" >> "$summary"; note ""
 fi
 if [[ -s $tmp/heads-up ]]; then note "### For a person to look at" ""; cat "$tmp/heads-up" >> "$summary"; note ""; fi
-if [[ " $* " =~ \ (images|tor|monero)\  && ! -e $tmp/moved && ! -s $tmp/problems ]]; then note "Every pin is upstream's newest."; fi
+if [[ " $* " =~ \ (images|dockerfiles|tor|monero)\  && ! -e $tmp/moved && ! -s $tmp/problems ]]; then note "Every pin is upstream's newest."; fi
 exit "$failed"

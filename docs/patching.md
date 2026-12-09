@@ -27,7 +27,9 @@ open). Its description says what moved, from which version to which.
    backend, rebuild the wallet's image and put its ID in `.env` ([docker](docker.md), Upgrading).
 
 Run it by hand: `container/update-pins.sh` (all steps), or one: `images`, `tor`, `monero`,
-`releases`. Without a pull request: Actions, `upstream`, Run workflow. A new Tor signer (its
+`releases`. Without a pull request: Actions, `upstream`, Run workflow. A doc that gives a
+pinned version: a line in `container/pin-docs` (`<name> <file> <regex of its line>`), and the bot
+keeps it current. A new Tor signer (its
 fingerprint in `sources.lock`'s comment): `container/update-pins.sh tor-keys`, and check the
 new fingerprint with Tor before merging.
 
