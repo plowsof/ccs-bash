@@ -6,4 +6,4 @@
 # 514102454D0A87DB0767A1EBBE6A0531C18A9179), checked when it was pinned. (ccs-check has
 # no module: Go's standard library alone.)
 34f9ea6ff8636f2c9241153b9114eefa9e65674a45318ae1ef95bb5f31c53bb2 2695723 https://busybox.net/downloads/busybox-1.38.0.tar.bz2 https://www.busybox.net/downloads/busybox-1.38.0.tar.bz2
-1911f5b216a6814ed143a08bbcff1c6dc96d2ca3b505df9a21876080a92963f3 11076674 https://dist.torproject.org/tor-0.4.9.15.tar.gz https://archive.torproject.org/tor-package-archive/tor-0.4.9.15.tar.gz
+d40321e3b9fadd8783e2c9d1606586592f2c65184b1c6e81d1fbe3fd586cdc59 11189519 https://dist.torproject.org/tor-0.4.9.18.tar.gz https://archive.torproject.org/tor-package-archive/tor-0.4.9.18.tar.gz

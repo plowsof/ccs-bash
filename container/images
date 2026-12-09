@@ -6,23 +6,23 @@ bash                       stagex/core-bash@sha256:f1e9107e8b2ce20c33dc47bf335d3
 ncurses                    stagex/core-ncurses@sha256:75ff2773ec899b83185e6050d9bf5c80d54459531d708adca8dbab9f6189cb2f
 ca-certificates            stagex/core-ca-certificates@sha256:2e5d0da04413dfbc739f3009fe6616e90e733c463f8495ce6997b02c0832735c
 curl                       stagex/core-curl@sha256:937996bec550ef05ddb573fbcd36843e45eff2206505b23f41d8eac879c8c0f8
-openssl                    stagex/core-openssl@sha256:0ea25b654c044622a62c0a8707123a9ca5c87b6ef39dc178e3fe6d972c7e690d
+openssl                    stagex/core-openssl@sha256:ef5159f30dd8c7c69fea779e609a50b0b0f3b47021c05595ae8f5467d41bf1d2
 libzstd                    stagex/core-libzstd@sha256:84c78c0000a4134df8a45661ab7e8ecb91dead720ff6b46c315380fb33cd0607
 zlib                       stagex/core-zlib@sha256:6b843e1875989a330d0b2051ddd1ab0178f01c9f476fb64727c8bd388eda9839
 jq                         stagex/user-jq@sha256:4148299a2beb46fa5f0494ea456f1968500ca99c7fd96298be766195cf716855
 # the backend compose (contrib/docker/backend): git for the proposals, ssh for the push and the
 # backups
-git                        stagex/core-git@sha256:b416d4b29eb7c3b5ebcb4906ebce509abee7a9442abb769d95e3fae08de3142e
-openssh                    stagex/user-openssh@sha256:0881c9ba25e4f5d7efabbb639a6a2e4ad25847d6de42738f56e44cfa60081f38
+git                        stagex/core-git@sha256:57fc236c606b9f6a610b5b383a61ca423aa0d7b6eda5b94e48276d647a489fe3
+openssh                    stagex/user-openssh@sha256:deef0a9dc99947acedff0205b828ce32eb3acdf0c753dac1768af93ebfbd218f
 # the web server's front (gate.Dockerfile, the web server compose's www and tor): Caddy serves
 # the site over HTTPS, its certificates its own (ACME); Tor, built here from its signed source
 # (sources.lock), serves it as an onion, with libevent
-caddy                      stagex/user-caddy@sha256:f2ee0153fc2cb7c8fa017e982e1c48f9660bd76a1b650c8b4c710a1168bfc900
+caddy                      stagex/user-caddy@sha256:bcfa0bcc0fa4b7920903542c14d9ee1b9a965806fb6c5e4dddcb38da6849e6a6
 libevent                   stagex/user-libevent@sha256:60f8237eb11d7cf3101c616fc3bffb4a1275f5bbca553bbf869750b95939d2c9
 # the gate's checks, ccs-check (contrib/ccs-check: gate.Dockerfile, build.sh): Go, building only
 # from vendor/
-go                         stagex/core-go@sha256:689ff4afffb574203ec8039fd4663101b07bec04805d53fb198bee1a51bb1736
+go                         stagex/core-go@sha256:36f183111a10a1c392572c2a2e8305e96b8327fd6bfa554386701a09399484ac
 # the builder (builder.Dockerfile): BuildKit, and runc with its library for the RUN steps
-buildkit                   stagex/user-buildkit@sha256:91bff9810facddaa795fe3173d190b25b1919bd4eb21dc8e81ce4d632161faa7
-runc                       stagex/user-runc@sha256:8bbf5810f80422827c085f653aecbdf3c4f0b673f0c27129e634379177443857
+buildkit                   stagex/user-buildkit@sha256:f333125e6f2ae6abed71900f648d2fcd91e002a680fd6e3479dc4ba41a69ff0d
+runc                       stagex/user-runc@sha256:f8d15b6995211afa78051a458bd0e06cd8aeae9f6aa6898fa99d5f4d5983773a
 libseccomp                 stagex/user-libseccomp@sha256:9982f7c17f9e2fc2ce8730428d5dad091efcffcfaeaecaeec406df68a7d8b881

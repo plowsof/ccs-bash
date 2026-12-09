@@ -30,8 +30,8 @@ COPY --from=zlib / /
 COPY --from=libevent / /
 RUN --mount=type=bind,source=container,target=/pin \
     bash /pin/verify.sh /pin/sources.lock /pin/sources \
-    && tar -xzf /pin/sources/tor-0.4.9.15.tar.gz -C / \
-    && cd /tor-0.4.9.15 \
+    && tar -xzf /pin/sources/tor-0.4.9.18.tar.gz -C / \
+    && cd /tor-0.4.9.18 \
     && ./configure --prefix=/usr --sysconfdir=/etc --localstatedir=/var CC=cc \
         --disable-module-relay --disable-module-dirauth --disable-unittests --disable-asciidoc \
         --disable-manpage --disable-html-manual --disable-lzma --disable-zstd --disable-seccomp \
