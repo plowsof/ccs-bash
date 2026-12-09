@@ -141,9 +141,6 @@ git -C /opt/ccs-bash fetch -q --tags; git -C /opt/ccs-bash checkout -q --detach 
 sed -i "s|^CCS_GATE_IMAGE=.*|CCS_GATE_IMAGE=$IDG|" "$D/.env"
 cd "$D"; docker compose config -q; docker compose --profile init run --rm -T init; docker compose up -d
 docker compose ps )                  # gate, heartbeat, backup, www, tor: the new ID
-```|^CCS_GATE_IMAGE=.*|CCS_GATE_IMAGE=$IDG|" "$D/.env"
-cd "$D" && docker compose config -q && docker compose --profile init run --rm -T init && docker compose up -d
-docker compose ps                    # gate, heartbeat, backup, www, tor: the new ID
 ```
 
 The site is down for a few seconds while `www` and `tor` restart. The backup machine's compose
@@ -161,8 +158,6 @@ git -C /opt/ccs-bash rev-parse HEAD > "$B/commit"
 git -C /opt/ccs-bash fetch -q --tags; git -C /opt/ccs-bash checkout -q --detach <ccs-bash's commit>
 sed -i "s|^CCS_BASH_IMAGE=.*|CCS_BASH_IMAGE=$IDB|" "$D/.env"
 cd "$D"; docker compose config -q; docker compose up -d )
-```|^CCS_BASH_IMAGE=.*|CCS_BASH_IMAGE=$IDB|" "$D/.env"
-cd "$D" && docker compose config -q && docker compose up -d
 ```
 
 ## Check it worked
