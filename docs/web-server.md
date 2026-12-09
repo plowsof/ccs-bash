@@ -83,15 +83,15 @@ builds.
 |---|---|---|
 | openssh (`sshd`, `ssh-keygen` only) | 10.5p1 | the push's channel: runs only the forced command, `site-data.json` on its stdin (no C program reads it: `ccs-check receive` takes it) |
 | git | 2.55.0 | fetches the proposals repository itself (https) |
-| curl, openssl, ca-certificates | 8.22.0, 3.6.4 | the gate's IRC alerts; git's https |
+| curl, openssl, ca-certificates | 8.22.0, 3.6.5 | the gate's IRC alerts; git's https |
 | jq | 1.8.2 | the site built here (`site.jq` and ccs-front-bash), reading only JSON `ccs-check data` passed and the gate's own |
 | bash 5.3; **busybox** 1.38.0, built here from its source (`sources.lock`: StageX's sum for it) with only the 40 applets (and 3 of their options) in [`container/gate-busybox-applets`](../container/gate-busybox-applets) (`awk`, `find`, `grep`, `sed`, `sha256sum`, `tar` for `git archive`, `flock`…), as the ccs-bash image's | | `ccs-receive`, `ccs-backup-receive`, `init`, the healthchecks, the site's build, as written and tested |
 | musl 1.2.6, ncurses 6.6 (bash's `libncursesw` only), zlib 1.3.2, libzstd 1.5.7 | | their libraries (each linked by one of the above: checked) |
-| **ccs-check** | this repository's `contrib/ccs-check` | the checks (below), built by StageX's Go 1.27.1, no cgo, no module |
+| **ccs-check** | this repository's `contrib/ccs-check` | the checks (below), built by StageX's Go 1.27.4, no cgo, no module |
 | caddy | 2.11.4 | the site over HTTPS (`www`), its certificates from Let's Encrypt; HTTP/1.1 only, `Range` ignored, headers capped: [two machines](two-machines.md) |
-| **tor** | 0.4.9.15, built here from its source (`sources.lock`: the tarball's sha256, from its `.sha256sum` signed by two of Tor's release signers) | the onion (`tor`); a client and onion service only, no relay or directory authority code; linked to StageX's libevent 2.1.13, OpenSSL and zlib |
+| **tor** | 0.4.9.18, built here from its source (`sources.lock`: the tarball's sha256, from its `.sha256sum` signed by two of Tor's release signers) | the onion (`tor`); a client and onion service only, no relay or directory authority code; linked to StageX's libevent 2.1.13, OpenSSL and zlib |
 
-The versions are those of the pinned digests (StageX release sx2026.10.0); `container/images`
+The versions are those of the pinned digests (StageX release sx2026.11.1); `container/images`
 is the source of truth, and `container/update-images.sh` moves every pin to StageX's latest
 release, checking its signatures (review the diff, as any other). Not in it: Python, qrencode,
 libpng, zbar, libjpeg, giflib, rsync, xxhash, acl, attr, an ssh client, sftp, git's servers
