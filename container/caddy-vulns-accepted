@@ -22,6 +22,8 @@ GO-2026-5158  OpenTelemetry baggage (no tracing)
 GO-2026-6505  OpenTelemetry exporter (no tracing)
 GO-2026-6508  OpenTelemetry exporter (no tracing)
 GO-2026-6615  OpenTelemetry log processor (no tracing)
+GO-2026-6974  OpenTelemetry SDK attribute limits (no tracing)
+GO-2026-6975  OpenTelemetry baggage parsing (no tracing)
 GO-2026-5774  chi RealIP middleware (not used)
 GO-2026-5775  chi RealIP middleware (not used)
 GO-2026-5777  chi RealIP middleware (not used)
@@ -32,6 +34,9 @@ GO-2026-5932  x/crypto/openpgp (not used)
 GO-2026-6303  x/crypto/ssh (not used: sshd is OpenSSH)
 GO-2026-6354  x/crypto/ssh (not used)
 GO-2026-6355  x/crypto/ssh (not used)
+# Hostnames: Caddy converts only names from its own config (the site's address, its ACME requests),
+# and nothing it serves depends on a hostname check (one site, no admin API, no proxy)
+GO-2026-5026  x/net/idna ASCII-only Punycode labels (no hostname-based access decisions)
 # Parsing that can panic or loop on hostile input, where reachable. A crash restarts the
 # container (restart: unless-stopped). None changes what is served.
 GO-2026-5942  DNS answers (the resolver's, for Caddy's ACME requests)
