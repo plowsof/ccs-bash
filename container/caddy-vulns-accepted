@@ -12,16 +12,8 @@ GO-2026-6612  HTTP/2 only (HTTP/1.1 served)
 GO-2026-6617  HTTP/2 only (HTTP/1.1 served)
 GO-2026-6348  gRPC's HTTP/2 (no gRPC; HTTP/1.1 served)
 GO-2026-6061  gRPC's xDS and HTTP/2 (no gRPC)
-# turned off in the Caddyfile
-GO-2026-6609  Range headers: dropped before the file server
-GO-2026-6608  MIME header parsing: request headers capped at 16 KB (max_header_size)
 # Code the site's config never runs: no proxy, templates, tracing, gRPC, SSH, CEL expressions,
 # s2 compression (gzip only) or openpgp
-GO-2026-6605  net/http client after a CONNECT (no proxying)
-GO-2026-6613  net/http after a CONNECT (no proxying)
-GO-2026-6859  MaxBytesReader (no request_body limit set, and file_server never reads a body)
-GO-2026-6599  html/template (no templates)
-GO-2026-6600  html/template (no templates)
 GO-2026-6860  x/net/html (no templates)
 GO-2026-6866  x/net/html (no templates)
 GO-2026-6441  gRPC xDS RBAC (no gRPC)
@@ -45,6 +37,3 @@ GO-2026-6355  x/crypto/ssh (not used)
 GO-2026-5942  DNS answers (the resolver's, for Caddy's ACME requests)
 GO-2026-5970  x/text, invalid input
 GO-2026-6629  x/text precis, crafted input
-# Waiting on StageX's Go (1.27.2, 1.27.3). No ECH is configured; x509 affects only Caddy's own ACME requests
-GO-2026-6607  crypto/tls ECH extensions (no ECH configured)
-GO-2026-6809  crypto/x509 distrusted intermediates (Caddy's ACME client)
